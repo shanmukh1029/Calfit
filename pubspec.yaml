@@ -1,0 +1,40 @@
+name: calfit
+description: Offline-first calorie tracker with barcode scanning and local caching
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^2.5.1
+
+
+  path_provider: ^2.1.3
+  mobile_scanner: ^7.1.2
+  dio: ^5.6.0
+  http: ^1.1.0
+  shared_preferences: ^2.3.2
+  cupertino_icons: ^1.0.6
+  image_picker: ^1.1.2
+  flutter_image_compress: ^2.3.0
+  google_sign_in: ^7.2.0
+  crypto: ^3.0.3
+  path: ^1.8.3
+  intl: ^0.19.0
+  url_launcher: ^6.3.0
+  equatable: ^2.0.5
+  app_links: ^6.4.1
+  sqflite: ^2.3.0
+  go_router: ^16.3.0
+
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
