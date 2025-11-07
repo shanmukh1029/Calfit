@@ -7,6 +7,7 @@ import 'package:calfit/widgets/static_background.dart';
 import 'package:calfit/core/app_colors.dart';
 import 'package:calfit/test_backend_connection.dart';
 import 'package:calfit/features/auth/password_reset_screen.dart';
+import 'package:calfit/services/profile_service.dart';
 // import 'package:google_sign_in/google_sign_in.dart';
 
 final authControllerProvider = StateNotifierProvider<AuthController, AsyncValue<User?>>((ref) {
@@ -21,51 +22,93 @@ class AuthController extends StateNotifier<AsyncValue<User?>> {
   }
 
   Future<void> _checkAuthStatus() async {
+    print('🔍 AuthController: Checking authentication status on startup...');
+    
     try {
       final authService = _ref.read(authServiceProvider);
+      print('🔧 AuthService obtained, checking if logged in...');
+      
       final isLoggedIn = await authService.isLoggedIn();
+      print('📊 Is logged in: $isLoggedIn');
+      
       if (isLoggedIn) {
+        print('✅ User is logged in, getting current user...');
         final user = await authService.getCurrentUser();
-        state = AsyncValue.data(user);
+        if (user != null) {
+          print('👤 Current user found: ${user.username}');
+          state = AsyncValue.data(user);
+        } else {
+          print('❌ No current user found despite being logged in');
+          state = const AsyncValue.data(null);
+        }
       } else {
+        print('❌ User is not logged in');
         state = const AsyncValue.data(null);
       }
     } catch (e) {
+      print('💥 Exception in _checkAuthStatus: $e');
       state = AsyncValue.error(e, StackTrace.current);
     }
+    
+    print('🔍 Auth status check completed');
   }
 
   Future<bool> login(String username, String password) async {
+    print('🎮 AuthController.login() called');
+    print('👤 Username: $username');
+    
     try {
+      print('⏳ Setting state to loading...');
       state = const AsyncValue.loading();
+      
       final authService = _ref.read(authServiceProvider);
+      print('🔧 AuthService obtained, calling login...');
+      
+      // Use username as email for login (the backend expects email)
       final user = await authService.login(username, password);
+      
       if (user != null) {
+        print('✅ AuthController: Login successful, updating state with user');
         state = AsyncValue.data(user);
         return true;
       } else {
+        print('❌ AuthController: Login failed, user is null');
         state = const AsyncValue.data(null);
         return false;
       }
     } catch (e) {
+      print('💥 AuthController: Login exception: $e');
       state = AsyncValue.error(e, StackTrace.current);
       return false;
     }
   }
 
   Future<bool> register(String username, String password, String name, {String? email}) async {
+    print('📝 AuthController.register() called');
+    print('👤 Username: $username');
+    print('📧 Email: ${email ?? "none"}');
+    print('🏷️ Name: $name');
+    
     try {
+      print('⏳ Setting state to loading...');
       state = const AsyncValue.loading();
+      
       final authService = _ref.read(authServiceProvider);
+      print('🔧 AuthService obtained, calling register...');
+      
       final user = await authService.register(username, password, name, email: email);
+      
       if (user != null) {
+        print('✅ AuthController: Registration successful, updating state with user');
         state = AsyncValue.data(user);
         return true;
       } else {
+        print('❌ AuthController: Registration failed, user is null');
         state = const AsyncValue.data(null);
         return false;
       }
     } catch (e) {
+      print('💥 AuthController: Registration exception: $e');
       state = AsyncValue.error(e, StackTrace.current);
       return false;
     }
@@ -253,16 +296,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                 controller: _usernameController,
                                 style: TextStyle(color: AppColors.getTextPrimary(context)),
                                 decoration: InputDecoration(
-                                  labelText: 'Username',
+                                  labelText: 'Email or Username',
                                   labelStyle: TextStyle(color: AppColors.getTextSecondary(context)),
                                   prefixIcon: const Icon(Icons.account_circle, color: AppColors.accent),
                                 ),
                                 validator: (value) {
                                   if (value == null || value.trim().isEmpty) {
-                                    return 'Please enter your username';
+                                    return 'Please enter your email or username';
                                   }
                                   if (value.length < 3) {
-                                    return 'Username must be at least 3 characters';
+                                    return 'Email or username must be at least 3 characters';
                                   }
                                   return null;
                                 },
@@ -422,18 +465,35 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   }
 
   Future<void> _handleSubmit() async {
-    if (!_formKey.currentState!.validate()) return;
+    print('🚀 FORM SUBMISSION STARTED');
+    print('📋 Form mode: ${_isLogin ? "LOGIN" : "REGISTER"}');
+    
+    if (!_formKey.currentState!.validate()) {
+      print('❌ Form validation failed');
+      return;
+    }
+    
+    print('✅ Form validation passed');
+    print('📝 Form data:');
+    print('   Username/Email: ${_usernameController.text.trim()}');
+    if (!_isLogin) {
+      print('   Name: ${_nameController.text.trim()}');
+      print('   Email: ${_emailController.text.trim()}');
+    }
     
     setState(() => _isLoading = true);
+    print('⏳ UI loading state set to true');
     
     try {
       bool success;
       if (_isLogin) {
+        print('🔐 Calling login...');
         success = await ref.read(authControllerProvider.notifier).login(
           _usernameController.text.trim(),
           _passwordController.text,
         );
       } else {
+        print('📝 Calling register...');
         success = await ref.read(authControllerProvider.notifier).register(
           _usernameController.text.trim(),
           _passwordController.text,
@@ -442,12 +502,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         );
       }
       
+      print('📊 Operation result: $success');
+      
       if (success && mounted) {
+        print('✅ Success! Navigating to home screen...');
+        print('🧭 Current route before navigation: ${GoRouter.of(context).routerDelegate.currentConfiguration.fullPath}');
+        
         // Navigate to home screen using GoRouter
         if (mounted) {
-          context.go('/');
+          try {
+            context.go('/');
+            print('🏠 Navigation to home completed successfully');
+            print('🧭 Current route after navigation: ${GoRouter.of(context).routerDelegate.currentConfiguration.fullPath}');
+          } catch (e) {
+            print('💥 Navigation error: $e');
+          }
         }
       } else if (mounted) {
+        print('❌ Operation failed, showing error message');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(_isLogin 
@@ -457,10 +529,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           ),
         );
       }
+    } catch (e) {
+      print('💥 Exception in _handleSubmit: $e');
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
+        print('⏳ UI loading state set to false');
       }
     }
+    print('🏁 FORM SUBMISSION ENDED');
   }
 }

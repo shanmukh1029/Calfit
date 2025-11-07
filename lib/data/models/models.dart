@@ -243,21 +243,24 @@ class DailyEntry {
   static DailyEntry fromMap(Map<String, Object?> map) => DailyEntry(
         id: (map['id'] as String?) ?? (map['_id'] as String?),
         userId: map['user_id'] as String? ?? 'demo_user',
-        date: map['date'] as String,
-        timestamp: (map['timestamp'] as num).toInt(),
+        date: map['date'] as String? ?? '',
+        timestamp: _parseTimestamp(map['timestamp']),
         foodBarcode: map['food_barcode'] as String?,
-        name: map['name'] as String,
+        name: map['name'] as String? ?? 'Unknown Food',
         brand: map['brand'] as String?,
-        qty: (map['qty'] as num).toDouble(),
+        qty: (map['qty'] as num?)?.toDouble() ?? 1.0,
         grams: (map['grams'] as num?)?.toDouble(),
-        caloriesTotal: (map['calories_total'] as num).toDouble(),
+        caloriesTotal: (map['calories_total'] as num?)?.toDouble() ?? 0.0,
         proteinG: (map['protein_g'] as num?)?.toDouble(),
         carbsG: (map['carbs_g'] as num?)?.toDouble(),
         fatG: (map['fat_g'] as num?)?.toDouble(),
         fiberG: (map['fiber_g'] as num?)?.toDouble(),
         sugarG: (map['sugar_g'] as num?)?.toDouble(),
         sodiumMg: (map['sodium_mg'] as num?)?.toDouble(),
-        mealType: MealType.values.firstWhere((e) => e.name == map['meal_type']),
+        mealType: MealType.values.firstWhere(
+          (e) => e.name == (map['meal_type'] as String? ?? 'breakfast'),
+          orElse: () => MealType.breakfast,
+        ),
         notes: map['notes'] as String?,
         photoPath: map['photo_path'] as String?,
         source: RecognitionSource.values.firstWhere(
@@ -266,6 +269,19 @@ class DailyEntry {
         ),
         confidence: (map['confidence'] as num?)?.toDouble(),
       );
+
+  static int _parseTimestamp(dynamic timestamp) {
+    if (timestamp == null) {
+      return DateTime.now().millisecondsSinceEpoch;
+    }
+    if (timestamp is String) {
+      return DateTime.parse(timestamp).millisecondsSinceEpoch;
+    }
+    if (timestamp is num) {
+      return timestamp.toInt();
+    }
+    return DateTime.now().millisecondsSinceEpoch;
+  }
 
   static String _mapSourceToBackend(RecognitionSource source) {
     switch (source) {

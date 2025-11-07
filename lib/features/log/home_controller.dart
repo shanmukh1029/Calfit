@@ -5,6 +5,8 @@ import 'package:calfit/data/models/models.dart';
 import 'package:calfit/data/repo/log_repo.dart';
 import 'package:calfit/data/dao/macro_goals_dao.dart';
 import 'package:calfit/services/auth_service.dart';
+import 'package:calfit/services/food_entry_service.dart';
+import 'package:calfit/services/profile_service.dart';
 
 class HomeState {
   final String date;
@@ -16,6 +18,7 @@ class HomeState {
   final double fatTotal;
   final MacroGoals? macroGoals;
   final Map<String, bool> daysWithData;
+  final int? dailyCalorieGoal;
 
   const HomeState({
     required this.date,
@@ -27,6 +30,7 @@ class HomeState {
     required this.fatTotal,
     this.macroGoals,
     this.daysWithData = const {},
+    this.dailyCalorieGoal,
   });
 
   HomeState copyWith({
@@ -39,6 +43,7 @@ class HomeState {
     double? fatTotal,
     MacroGoals? macroGoals,
     Map<String, bool>? daysWithData,
+    int? dailyCalorieGoal,
   }) {
     return HomeState(
       date: date ?? this.date,
@@ -50,6 +55,7 @@ class HomeState {
       fatTotal: fatTotal ?? this.fatTotal,
       macroGoals: macroGoals ?? this.macroGoals,
       daysWithData: daysWithData ?? this.daysWithData,
+      dailyCalorieGoal: dailyCalorieGoal ?? this.dailyCalorieGoal,
     );
   }
 }
@@ -69,29 +75,38 @@ class HomeController extends AsyncNotifier<HomeState> {
   }
 
   Future<HomeState> _load() async {
-    final repo = ref.read(logRepositoryProvider);
-    
     // Ensure _date is initialized
     if (_date.isEmpty) {
       _date = todayIso();
     }
     
-    // Get current user's entries only
+    // Get current user's entries from backend API
+    final foodEntryService = ref.read(foodEntryServiceProvider);
+    
+    // Get entries for the selected date
+    final entries = await foodEntryService.getFoodEntriesForDate(_date);
+    
+    // Get daily totals from backend
+    final dailyTotals = await foodEntryService.getDailyTotals(_date);
+    
+    final calories = dailyTotals['calories'] ?? 0.0;
+    final protein = dailyTotals['protein'] ?? 0.0;
+    final carbs = dailyTotals['carbs'] ?? 0.0;
+    final fat = dailyTotals['fat'] ?? 0.0;
+    
+    // Get macro goals (keep using local storage for now)
     final authService = ref.read(authServiceProvider);
     final userId = await authService.getCurrentUserId();
-    
-    final entries = await repo.entriesForDate(_date, userId: userId);
-    final calories = entries.fold<double>(0, (a, b) => a + b.caloriesTotal);
-    final protein = entries.fold<double>(0, (a, b) => a + (b.proteinG ?? 0));
-    final carbs = entries.fold<double>(0, (a, b) => a + (b.carbsG ?? 0));
-    final fat = entries.fold<double>(0, (a, b) => a + (b.fatG ?? 0));
-    
-    // Get macro goals
     final macroGoalsDao = ref.read(macroGoalsDaoProvider);
     final macroGoals = await macroGoalsDao.getMacroGoals(userId ?? 'demo_user');
     
-    // Get days with data for calendar
-    final daysWithData = await _getDaysWithData(userId ?? 'demo_user');
+    // Get user's daily calorie goal from profile
+    final profileService = ref.read(profileServiceProvider);
+    final userProfile = await profileService.getProfile();
+    final dailyCalorieGoal = userProfile?['dailyCalorieGoal'] as int?;
+    
+    // Get days with data for calendar (simplified for now)
+    final daysWithData = <String, bool>{_date: entries.isNotEmpty};
     
     return HomeState(
       date: _date,
@@ -103,21 +118,19 @@ class HomeController extends AsyncNotifier<HomeState> {
       fatTotal: fat,
       macroGoals: macroGoals,
       daysWithData: daysWithData,
+      dailyCalorieGoal: dailyCalorieGoal,
     );
   }
 
   Future<void> deleteEntry(String id) async {
-    // Get userId from auth service
-    final authService = ref.read(authServiceProvider);
-    final userId = await authService.getCurrentUserId() ?? 'demo_user';
+    // Use the new food entry service to delete entry
+    final foodEntryService = ref.read(foodEntryServiceProvider);
+    final success = await foodEntryService.deleteFoodEntry(id);
     
-    // Ensure _date is initialized
-    if (_date.isEmpty) {
-      _date = todayIso();
+    if (success) {
+      // Refresh the state after successful deletion
+      state = AsyncValue.data(await _load());
     }
-    
-    await ref.read(logRepositoryProvider).deleteEntry(id, _date, userId);
-    state = AsyncValue.data(await _load());
   }
 
   Future<void> selectDate(DateTime date) async {

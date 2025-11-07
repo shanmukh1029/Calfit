@@ -34,10 +34,12 @@ router.put('/profile', authenticateToken, [
   body('username').optional().isLength({ min: 3 }),
   body('name').optional().isLength({ min: 1 }),
   body('sex').optional().isIn(['male', 'female', 'other']),
-  body('height_cm').optional().isFloat({ min: 50, max: 300 }),
-  body('weight_kg').optional().isFloat({ min: 20, max: 500 }),
-  body('activity_level').optional().isIn(['sedentary', 'lightly_active', 'moderately_active', 'very_active', 'extra_active']),
-  body('daily_calorie_goal').optional().isInt({ min: 800, max: 5000 })
+  body('heightCm').optional().isFloat({ min: 50, max: 300 }),
+  body('weightKg').optional().isFloat({ min: 20, max: 500 }),
+  body('activityLevel').optional().isIn(['sedentary', 'lightly_active', 'moderately_active', 'very_active', 'extra_active']),
+  body('dailyCalorieGoal').optional().isInt({ min: 800, max: 5000 }),
+  body('birthdate').optional().isISO8601(),
+  body('profileImageUrl').optional().isURL()
 ], async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -48,15 +50,19 @@ router.put('/profile', authenticateToken, [
       });
     }
 
+    console.log('📝 Profile update request:', req.body);
+
     // Map request body to User model fields
     const updateData = {};
     if (req.body.username) updateData.username = req.body.username;
     if (req.body.name) updateData.name = req.body.name;
     if (req.body.sex) updateData.sex = req.body.sex;
-    if (req.body.height_cm) updateData.heightCm = req.body.height_cm;
-    if (req.body.weight_kg) updateData.weightKg = req.body.weight_kg;
-    if (req.body.activity_level) updateData.activityLevel = req.body.activity_level;
-    if (req.body.daily_calorie_goal) updateData.dailyCalorieGoal = req.body.daily_calorie_goal;
+    if (req.body.heightCm) updateData.heightCm = req.body.heightCm;
+    if (req.body.weightKg) updateData.weightKg = req.body.weightKg;
+    if (req.body.activityLevel) updateData.activityLevel = req.body.activityLevel;
+    if (req.body.dailyCalorieGoal) updateData.dailyCalorieGoal = req.body.dailyCalorieGoal;
+    if (req.body.birthdate) updateData.birthdate = new Date(req.body.birthdate);
+    if (req.body.profileImageUrl) updateData.profileImageUrl = req.body.profileImageUrl;
 
     const profile = await User.findByIdAndUpdate(
       req.user._id,

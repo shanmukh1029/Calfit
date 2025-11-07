@@ -318,7 +318,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               const SizedBox(height: 16),
                               
                               DropdownButtonFormField<Sex>(
-                                initialValue: _sex,
+                                value: _sex,
                                 dropdownColor: AppColors.getCardBackground(context),
                                 items: Sex.values
                                     .map((e) => DropdownMenuItem(
@@ -360,7 +360,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               const SizedBox(height: 16),
                               
                               DropdownButtonFormField<ActivityLevel>(
-                                initialValue: _activity,
+                                value: _activity,
                                 dropdownColor: AppColors.getCardBackground(context),
                                 items: ActivityLevel.values
                                     .map((e) => DropdownMenuItem(

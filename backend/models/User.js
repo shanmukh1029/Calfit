@@ -68,6 +68,115 @@ const userSchema = new mongoose.Schema({
     default: null
   },
 
+  // Food Entries organized by day
+  foodEntries: {
+    type: Map,
+    of: [{
+      timestamp: {
+        type: Date,
+        required: true,
+        default: Date.now
+      },
+      dayOfWeek: {
+        type: String,
+        enum: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'],
+        required: true
+      },
+      date: {
+        type: String, // YYYY-MM-DD format
+        required: true
+      },
+      foodBarcode: {
+        type: String,
+        default: null
+      },
+      name: {
+        type: String,
+        required: true,
+        trim: true,
+        maxlength: [200, 'Food name cannot exceed 200 characters']
+      },
+      brand: {
+        type: String,
+        trim: true,
+        maxlength: [100, 'Brand name cannot exceed 100 characters'],
+        default: null
+      },
+      qty: {
+        type: Number,
+        required: true,
+        min: [0.01, 'Quantity must be greater than 0']
+      },
+      grams: {
+        type: Number,
+        min: [0, 'Grams cannot be negative'],
+        default: null
+      },
+      caloriesTotal: {
+        type: Number,
+        required: true,
+        min: [0, 'Calories cannot be negative']
+      },
+      proteinG: {
+        type: Number,
+        min: [0, 'Protein cannot be negative'],
+        default: 0
+      },
+      carbsG: {
+        type: Number,
+        min: [0, 'Carbs cannot be negative'],
+        default: 0
+      },
+      fatG: {
+        type: Number,
+        min: [0, 'Fat cannot be negative'],
+        default: 0
+      },
+      fiberG: {
+        type: Number,
+        min: [0, 'Fiber cannot be negative'],
+        default: 0
+      },
+      sugarG: {
+        type: Number,
+        min: [0, 'Sugar cannot be negative'],
+        default: 0
+      },
+      sodiumMg: {
+        type: Number,
+        min: [0, 'Sodium cannot be negative'],
+        default: 0
+      },
+      mealType: {
+        type: String,
+        enum: ['breakfast', 'lunch', 'dinner', 'snack'],
+        required: true,
+        default: 'breakfast'
+      },
+      notes: {
+        type: String,
+        maxlength: [500, 'Notes cannot exceed 500 characters'],
+        default: null
+      },
+      photoPath: {
+        type: String,
+        default: null
+      },
+      source: {
+        type: String,
+        enum: ['manual', 'barcode', 'photo', 'api'],
+        default: 'manual'
+      },
+      confidence: {
+        type: Number,
+        min: [0, 'Confidence cannot be negative'],
+        max: [1, 'Confidence cannot exceed 1'],
+        default: null
+      }
+    }],
+    default: () => new Map()
+  },
+
   // Email Verification
   isEmailVerified: {
     type: Boolean,
@@ -165,6 +274,119 @@ userSchema.statics.findByEmailOrUsername = function(identifier) {
       { username: identifier }
     ]
   });
+};
+
+// Instance method to add food entry
+userSchema.methods.addFoodEntry = function(date, foodData) {
+  const dayOfWeek = new Date(date).toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
+  
+  const foodEntry = {
+    timestamp: new Date(),
+    dayOfWeek,
+    date,
+    foodBarcode: foodData.foodBarcode || null,
+    name: foodData.name,
+    brand: foodData.brand || null,
+    qty: foodData.qty,
+    grams: foodData.grams || null,
+    caloriesTotal: foodData.caloriesTotal,
+    proteinG: foodData.proteinG || 0,
+    carbsG: foodData.carbsG || 0,
+    fatG: foodData.fatG || 0,
+    fiberG: foodData.fiberG || 0,
+    sugarG: foodData.sugarG || 0,
+    sodiumMg: foodData.sodiumMg || 0,
+    mealType: foodData.mealType || 'breakfast',
+    notes: foodData.notes || null,
+    photoPath: foodData.photoPath || null,
+    source: foodData.source || 'manual',
+    confidence: foodData.confidence || null
+  };
+
+  if (!this.foodEntries.has(date)) {
+    this.foodEntries.set(date, []);
+  }
+  
+  this.foodEntries.get(date).push(foodEntry);
+  return foodEntry;
+};
+
+// Instance method to get food entries for a specific date
+userSchema.methods.getFoodEntriesForDate = function(date) {
+  return this.foodEntries.get(date) || [];
+};
+
+// Instance method to get daily totals for a specific date
+userSchema.methods.getDailyTotals = function(date) {
+  const entries = this.getFoodEntriesForDate(date);
+  
+  return entries.reduce((totals, entry) => {
+    totals.calories += entry.caloriesTotal || 0;
+    totals.protein += entry.proteinG || 0;
+    totals.carbs += entry.carbsG || 0;
+    totals.fat += entry.fatG || 0;
+    totals.fiber += entry.fiberG || 0;
+    totals.sugar += entry.sugarG || 0;
+    totals.sodium += entry.sodiumMg || 0;
+    totals.entryCount += 1;
+    return totals;
+  }, {
+    calories: 0,
+    protein: 0,
+    carbs: 0,
+    fat: 0,
+    fiber: 0,
+    sugar: 0,
+    sodium: 0,
+    entryCount: 0
+  });
+};
+
+// Instance method to update food entry
+userSchema.methods.updateFoodEntry = function(date, entryIndex, updateData) {
+  const entries = this.foodEntries.get(date);
+  if (!entries || !entries[entryIndex]) {
+    return null;
+  }
+  
+  Object.assign(entries[entryIndex], updateData);
+  return entries[entryIndex];
+};
+
+// Instance method to delete food entry
+userSchema.methods.deleteFoodEntry = function(date, entryIndex) {
+  const entries = this.foodEntries.get(date);
+  if (!entries || !entries[entryIndex]) {
+    return false;
+  }
+  
+  entries.splice(entryIndex, 1);
+  
+  // If no entries left for this date, remove the date key
+  if (entries.length === 0) {
+    this.foodEntries.delete(date);
+  }
+  
+  return true;
+};
+
+// Instance method to get weekly summary
+userSchema.methods.getWeeklySummary = function(startDate, endDate) {
+  const summary = {};
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  
+  for (let date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
+    const dateStr = date.toISOString().split('T')[0];
+    const dayOfWeek = date.toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
+    
+    summary[dateStr] = {
+      dayOfWeek,
+      ...this.getDailyTotals(dateStr)
+    };
+  }
+  
+  return summary;
 };
 
 module.exports = mongoose.model('User', userSchema);

@@ -5,6 +5,23 @@ import 'package:calfit/data/dao/streak_record_dao.dart';
 import 'package:calfit/core/mongodb_config.dart';
 import 'package:calfit/services/auth_service.dart';
 
+/// Result of a streak update operation
+class StreakUpdateResult {
+  final StreakRecord record;
+  final bool streakReset;
+  final String? resetReason;
+  final bool goalChanged;
+  final bool exceededGoal;
+
+  const StreakUpdateResult({
+    required this.record,
+    required this.streakReset,
+    this.resetReason,
+    required this.goalChanged,
+    required this.exceededGoal,
+  });
+}
+
 class StreakTrackingService {
   static const double goalToleranceCalories = 50.0;
   static const int maxStreakFreezesPerWeek = 1;
@@ -14,41 +31,125 @@ class StreakTrackingService {
   StreakTrackingService(this._streakDao);
 
   /// Check if daily goal is achieved within tolerance
+  /// Returns true only if calories are within goal (not exceeding)
   bool checkGoalAchievement({
     required double caloriesConsumed,
     required double calorieTarget,
     double? customTolerance,
   }) {
     final tolerance = customTolerance ?? goalToleranceCalories;
-    final variance = (caloriesConsumed - calorieTarget).abs();
-    return variance <= tolerance;
+    
+    // Goal is achieved only if:
+    // 1. Calories consumed is within tolerance of target
+    // 2. Calories consumed does NOT exceed the target (streak resets if exceeded)
+    final variance = caloriesConsumed - calorieTarget;
+    
+    // If user exceeds their goal, streak should reset
+    if (variance > tolerance) {
+      return false;
+    }
+    
+    // If user is within tolerance (including under the goal), streak continues
+    return variance.abs() <= tolerance;
   }
 
-  /// Update daily streak record
-  Future<void> updateDailyStreak({
+  /// Check if goal has changed from previous day
+  Future<bool> hasGoalChanged(String userId, DateTime date, double currentGoal) async {
+    final previousDay = date.subtract(const Duration(days: 1));
+    final previousRecord = await _streakDao.getStreakRecordForDate(userId, previousDay);
+    
+    if (previousRecord == null) {
+      return false; // No previous record, so no change
+    }
+    
+    // Check if the goal is different from previous day
+    return (currentGoal - previousRecord.calorieTarget).abs() > 1.0; // Allow 1 calorie tolerance
+  }
+
+  /// Update daily streak record with enhanced logic
+  /// Handles goal changes and streak resets
+  Future<StreakUpdateResult> updateDailyStreak({
     required String userId,
     required DateTime date,
     required double caloriesConsumed,
     required double calorieTarget,
   }) async {
     final variance = caloriesConsumed - calorieTarget;
+    
+    // Check if goal has changed from previous day
+    final goalChanged = await hasGoalChanged(userId, date, calorieTarget);
+    
+    // Check if goal is achieved (not exceeding)
     final goalAchieved = checkGoalAchievement(
       caloriesConsumed: caloriesConsumed,
       calorieTarget: calorieTarget,
     );
 
+    // Determine streak status
+    StreakStatus status;
+    String? resetReason;
+    
+    if (goalChanged) {
+      status = StreakStatus.missed;
+      resetReason = 'Goal changed from previous day';
+    } else if (variance > goalToleranceCalories) {
+      status = StreakStatus.missed;
+      resetReason = 'Exceeded daily calorie goal';
+    } else if (goalAchieved) {
+      status = StreakStatus.achieved;
+    } else {
+      status = StreakStatus.missed;
+      resetReason = 'Did not meet daily calorie goal';
+    }
+
     final record = StreakRecord(
       userId: userId,
       date: date,
-      goalAchieved: goalAchieved,
+      goalAchieved: goalAchieved && !goalChanged,
       caloriesConsumed: caloriesConsumed,
       calorieTarget: calorieTarget,
       variance: variance,
-      status: goalAchieved ? StreakStatus.achieved : StreakStatus.missed,
+      status: status,
       createdAt: DateTime.now(),
     );
 
     await _streakDao.insertStreakRecord(record);
+
+    return StreakUpdateResult(
+      record: record,
+      streakReset: goalChanged || (variance > goalToleranceCalories),
+      resetReason: resetReason,
+      goalChanged: goalChanged,
+      exceededGoal: variance > goalToleranceCalories,
+    );
+  }
+
+  /// Update streak when food entries change
+  Future<StreakUpdateResult> updateStreakForFoodEntry({
+    required String userId,
+    required DateTime date,
+    required double totalCalories,
+    required double dailyGoal,
+  }) async {
+    print('🔥 Updating streak for $userId on ${date.toIso8601String().split('T')[0]}');
+    print('📊 Calories: $totalCalories / $dailyGoal');
+    
+    final result = await updateDailyStreak(
+      userId: userId,
+      date: date,
+      caloriesConsumed: totalCalories,
+      calorieTarget: dailyGoal,
+    );
+
+    if (result.streakReset) {
+      print('💥 Streak reset! Reason: ${result.resetReason}');
+    } else if (result.record.goalAchieved) {
+      print('✅ Goal achieved! Streak continues');
+    } else {
+      print('❌ Goal not achieved');
+    }
+
+    return result;
   }
 
   /// Get current streak summary for user

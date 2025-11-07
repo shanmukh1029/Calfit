@@ -10,13 +10,19 @@ import 'package:calfit/features/profile/profile_screen.dart';
 import 'package:calfit/features/auth/login_screen.dart';
 import 'package:calfit/features/auth/password_reset_screen.dart';
 import 'package:calfit/features/goals/goal_settings_screen.dart';
+import 'package:calfit/features/food/add_food_screen.dart';
+import 'package:calfit/features/profile/profile_completion_screen.dart';
+import 'package:calfit/data/models/models.dart';
 import 'package:calfit/services/auth_service.dart';
 
 GoRouter createRouter() {
   return GoRouter(
     initialLocation: '/login',
     redirect: (context, state) {
-      // No redirect for now - let all routes work
+      print('🧭 Router redirect called for: ${state.fullPath}');
+      
+      // For now, let's remove the redirect logic that was blocking navigation
+      // The authentication check will be handled by the AuthController
       return null;
     },
     errorBuilder: (context, state) => Scaffold(
@@ -81,6 +87,28 @@ GoRouter createRouter() {
       GoRoute(
         path: '/goals',
         builder: (context, state) => const GoalSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/add-food',
+        builder: (context, state) {
+          final selectedDate = state.uri.queryParameters['date'];
+          final mealTypeStr = state.uri.queryParameters['mealType'];
+          MealType? mealType;
+          if (mealTypeStr != null) {
+            mealType = MealType.values.firstWhere(
+              (e) => e.name == mealTypeStr,
+              orElse: () => MealType.breakfast,
+            );
+          }
+          return AddFoodScreen(
+            selectedDate: selectedDate,
+            selectedMealType: mealType,
+          );
+        },
+      ),
+      GoRoute(
+        path: '/profile-completion',
+        builder: (context, state) => const ProfileCompletionScreen(),
       ),
     ],
   );

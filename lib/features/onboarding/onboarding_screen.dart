@@ -150,7 +150,7 @@ class _OnboardingFormScreenState extends ConsumerState<OnboardingFormScreen>
                                   const SizedBox(height: 16),
                                   
                                   DropdownButtonFormField<Sex>(
-                                    initialValue: _sex,
+                                    value: _sex,
                                     dropdownColor: const Color(0xFF2A2A2A),
                                     items: Sex.values
                                         .map((e) => DropdownMenuItem(
@@ -212,7 +212,7 @@ class _OnboardingFormScreenState extends ConsumerState<OnboardingFormScreen>
                                   const SizedBox(height: 16),
                                   
                                   DropdownButtonFormField<ActivityLevel>(
-                                    initialValue: _activity,
+                                    value: _activity,
                                     dropdownColor: const Color(0xFF2A2A2A),
                                     items: ActivityLevel.values
                                         .map((e) => DropdownMenuItem(

@@ -445,7 +445,7 @@ class _SearchFoodScreenState extends ConsumerState<SearchFoodScreen>
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<MealType>(
-                  initialValue: meal,
+                  value: meal,
                   dropdownColor: const Color(0xFF2A2A2A),
                   items: MealType.values
                       .map((e) => DropdownMenuItem(
@@ -609,7 +609,7 @@ class _SearchFoodScreenState extends ConsumerState<SearchFoodScreen>
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<MealType>(
-                  initialValue: meal,
+                  value: meal,
                   dropdownColor: const Color(0xFF2A2A2A),
                   items: MealType.values
                       .map((e) => DropdownMenuItem(

@@ -10,6 +10,9 @@ import 'package:calfit/services/goal_calculation_service.dart';
 import 'package:calfit/services/auth_service.dart';
 import 'package:calfit/widgets/goal_progress_widget.dart';
 import 'package:calfit/services/streak_tracking_service.dart';
+import 'package:calfit/services/profile_service.dart';
+import 'package:calfit/features/log/home_controller.dart';
+import 'package:calfit/services/food_entry_service.dart';
 
 class GoalSettingsScreen extends ConsumerStatefulWidget {
   const GoalSettingsScreen({super.key});
@@ -45,6 +48,7 @@ class _GoalSettingsScreenState extends ConsumerState<GoalSettingsScreen> {
       final userId = await authService.getCurrentUserId();
       if (userId == null) return;
 
+      // First try to load from the local goal system
       final goal = await ref.read(currentGoalProvider(userId).future);
       if (goal != null) {
         setState(() {
@@ -53,9 +57,23 @@ class _GoalSettingsScreenState extends ConsumerState<GoalSettingsScreen> {
           _selectedWeightGoal = goal.weightGoal ?? WeightGoal.maintain;
           _useRecommended = goal.source == GoalSource.bmrCalculated;
         });
+        return;
+      }
+
+      // If no local goal exists, try to load from user profile
+      final profileService = ref.read(profileServiceProvider);
+      final userProfile = await profileService.getProfile();
+      final dailyCalorieGoal = userProfile?['dailyCalorieGoal'] as int?;
+      
+      if (dailyCalorieGoal != null) {
+        setState(() {
+          _calorieController.text = dailyCalorieGoal.toString();
+          _useRecommended = false; // Assume it's a custom goal if it's in the profile
+        });
       }
     } catch (e) {
       // Handle error silently
+      print('Error loading current goal: $e');
     }
   }
 
@@ -122,7 +140,6 @@ class _GoalSettingsScreenState extends ConsumerState<GoalSettingsScreen> {
             weightGoal: _selectedWeightGoal,
           );
           await service.updateGoalForUser(userId, recommendedGoal);
-
         }
       } else {
         // Set manual goal
@@ -133,6 +150,10 @@ class _GoalSettingsScreenState extends ConsumerState<GoalSettingsScreen> {
         print('DEBUG: Manual goal saved: $calories for user: $userId');
       }
 
+      // IMPORTANT: Also update the user's profile in the backend
+      // This ensures the home screen can read the daily calorie goal
+      await _updateUserProfileGoal(calories.toInt());
+
       // Wait a moment for database operation to complete
       await Future.delayed(const Duration(milliseconds: 200));
       
@@ -141,6 +162,12 @@ class _GoalSettingsScreenState extends ConsumerState<GoalSettingsScreen> {
       ref.invalidate(goalProgressProvider);
       ref.invalidate(goalForDateProvider);
       ref.invalidate(streakSummaryProvider);
+      
+      // Also invalidate the home controller to refresh the home screen
+      ref.invalidate(homeControllerProvider);
+      
+      // Update streak tracking for goal change
+      await _updateStreakForGoalChange(calories.toInt());
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -155,6 +182,52 @@ class _GoalSettingsScreenState extends ConsumerState<GoalSettingsScreen> {
       _showError('Failed to save goal: $e');
     } finally {
       setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _updateUserProfileGoal(int calorieGoal) async {
+    try {
+      // Import and use the profile service to update the user's daily calorie goal
+      final profileService = ref.read(profileServiceProvider);
+      await profileService.updateProfile(dailyCalorieGoal: calorieGoal);
+      print('✅ User profile updated with daily calorie goal: $calorieGoal');
+    } catch (e) {
+      print('❌ Failed to update user profile goal: $e');
+      // Don't throw error here as the local goal was saved successfully
+    }
+  }
+
+  Future<void> _updateStreakForGoalChange(int newCalorieGoal) async {
+    try {
+      final authService = ref.read(authServiceProvider);
+      final userId = await authService.getCurrentUserId();
+      if (userId == null) return;
+
+      // Update streak for today with the new goal
+      final today = DateTime.now();
+      final dateStr = today.toIso8601String().split('T')[0];
+      
+      // Get today's food entries to calculate current calories
+      final foodEntryService = ref.read(foodEntryServiceProvider);
+      final totals = await foodEntryService.getDailyTotals(dateStr);
+      final totalCalories = totals['calories'] ?? 0.0;
+
+      // Update streak tracking with the new goal
+      final streakService = ref.read(streakTrackingServiceProvider);
+      final result = await streakService.updateStreakForFoodEntry(
+        userId: userId,
+        date: today,
+        totalCalories: totalCalories,
+        dailyGoal: newCalorieGoal.toDouble(),
+      );
+
+      print('🔥 Streak updated for goal change: ${result.record.goalAchieved ? "Goal achieved" : "Goal missed"}');
+      if (result.streakReset) {
+        print('💥 Streak reset due to goal change: ${result.resetReason}');
+      }
+    } catch (e) {
+      print('❌ Failed to update streak for goal change: $e');
+      // Don't throw error - streak tracking shouldn't break goal saving
     }
   }
 
@@ -458,7 +531,7 @@ class _GoalSettingsScreenState extends ConsumerState<GoalSettingsScreen> {
                               ),
                               const SizedBox(height: 16),
                               DropdownButtonFormField<ActivityLevel>(
-                                initialValue: _selectedActivityLevel,
+                                value: _selectedActivityLevel,
                                 dropdownColor: AppColors.getCardBackground(context),
                                 items: ActivityLevel.values.map((level) {
                                   return DropdownMenuItem(
@@ -521,7 +594,7 @@ class _GoalSettingsScreenState extends ConsumerState<GoalSettingsScreen> {
                               ),
                               const SizedBox(height: 16),
                               DropdownButtonFormField<WeightGoal>(
-                                initialValue: _selectedWeightGoal,
+                                value: _selectedWeightGoal,
                                 dropdownColor: AppColors.getCardBackground(context),
                                 items: WeightGoal.values.map((goal) {
                                   return DropdownMenuItem(

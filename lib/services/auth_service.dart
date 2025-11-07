@@ -9,13 +9,21 @@ final authServiceProvider = Provider<AuthService>((ref) {
 });
 
 class AuthService {
-  static const String baseUrl = 'http://192.168.29.76:3000/api'; // Change to your backend URL
+  static const String baseUrl = 'http://localhost:3000/api'; // Backend URL
   String? _accessToken;
-  
+   
   AuthService();
 
   Future<models.User?> getCurrentUser() async {
-    if (_accessToken == null) return null;
+    print('👤 AuthService.getCurrentUser() called');
+    
+    if (_accessToken == null) {
+      print('❌ No access token available');
+      return null;
+    }
+    
+    print('🎫 Using token: ${_accessToken?.substring(0, 20)}...');
+    print('🔗 API URL: $baseUrl/auth/me');
     
     try {
       final response = await http.get(
@@ -26,11 +34,16 @@ class AuthService {
         },
       );
       
+      print('📥 Response Status: ${response.statusCode}');
+      print('📥 Response Body: ${response.body}');
+      
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         final user = data['user'];
         
-        return models.User(
+        print('👤 User data parsed: ${user.toString()}');
+        
+        final userModel = models.User(
           id: user['id'],
           username: user['username'] ?? user['email'] ?? '',
           passwordHash: '',
@@ -40,20 +53,42 @@ class AuthService {
           createdAt: DateTime.parse(user['created_at'] ?? DateTime.now().toIso8601String()),
           lastLoginAt: DateTime.now(),
         );
+        
+        print('✅ getCurrentUser SUCCESS - User: ${userModel.username}');
+        return userModel;
+      } else {
+        print('❌ getCurrentUser FAILED - Status: ${response.statusCode}');
       }
     } catch (e) {
-      print('Get current user error: $e');
+      print('💥 getCurrentUser EXCEPTION: $e');
+      print('💥 Exception type: ${e.runtimeType}');
     }
+    
+    print('👤 getCurrentUser returning null');
     return null;
   }
 
   Future<bool> isLoggedIn() async {
+    print('🔍 AuthService.isLoggedIn() called');
+    
     if (_accessToken == null) {
+      print('🎫 No token in memory, checking storage...');
       // Try to load from storage
       final prefs = await SharedPreferences.getInstance();
       _accessToken = prefs.getString('access_token');
+      
+      if (_accessToken != null) {
+        print('🎫 Token found in storage: ${_accessToken?.substring(0, 20)}...');
+      } else {
+        print('🎫 No token found in storage');
+      }
+    } else {
+      print('🎫 Token already in memory: ${_accessToken?.substring(0, 20)}...');
     }
-    return _accessToken != null;
+    
+    final result = _accessToken != null;
+    print('📊 isLoggedIn result: $result');
+    return result;
   }
 
   Future<String?> getCurrentUserId() async {
@@ -70,27 +105,43 @@ class AuthService {
     return _accessToken;
   }
 
-  Future<models.User?> login(String email, String password) async {
+  Future<models.User?> login(String emailOrUsername, String password) async {
+    print('🔐 LOGIN ATTEMPT STARTED');
+    print('📧 Email/Username: $emailOrUsername');
+    print('🔗 API URL: $baseUrl/auth/login');
+    
     try {
+      final requestBody = {
+        'email': emailOrUsername, // Backend expects 'email' field but accepts username too
+        'password': password,
+      };
+      
+      print('📤 Request Body: ${json.encode(requestBody)}');
+      
       final response = await http.post(
         Uri.parse('$baseUrl/auth/login'),
         headers: {'Content-Type': 'application/json'},
-        body: json.encode({
-          'email': email,
-          'password': password,
-        }),
+        body: json.encode(requestBody),
       );
+      
+      print('📥 Response Status: ${response.statusCode}');
+      print('📥 Response Body: ${response.body}');
       
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         _accessToken = data['token']; // MongoDB backend uses 'token' not 'session'
         
+        print('🎫 Token received: ${_accessToken?.substring(0, 20)}...');
+        
         // Save token to storage
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('access_token', _accessToken!);
+        print('💾 Token saved to storage');
         
         final user = data['user'];
-        return models.User(
+        print('👤 User data received: ${user.toString()}');
+        
+        final userModel = models.User(
           id: user['id'],
           username: user['username'] ?? user['email'] ?? '',
           passwordHash: '',
@@ -100,30 +151,50 @@ class AuthService {
           createdAt: DateTime.parse(user['createdAt'] ?? DateTime.now().toIso8601String()),
           lastLoginAt: DateTime.now(),
         );
+        
+        print('✅ LOGIN SUCCESS - User: ${userModel.username}');
+        return userModel;
       } else {
         final error = json.decode(response.body);
-        print('Login error: ${error['message']}');
+        print('❌ LOGIN FAILED - Status: ${response.statusCode}');
+        print('❌ Error message: ${error['message']}');
+        throw Exception(error['message'] ?? 'Login failed');
       }
     } catch (e) {
-      print('Login error: $e');
+      print('💥 LOGIN EXCEPTION: $e');
+      print('💥 Exception type: ${e.runtimeType}');
     }
+    print('🔐 LOGIN ATTEMPT ENDED - FAILED');
     return null;
   }
 
   Future<models.User?> register(String username, String password, String name, {String? email}) async {
+    print('📝 REGISTRATION ATTEMPT STARTED');
+    print('👤 Username: $username');
+    print('📧 Email: ${email ?? username}');
+    print('🏷️ Name: $name');
+    print('🔗 API URL: $baseUrl/auth/register');
+    
     try {
       final userEmail = email ?? username;
+      
+      final requestBody = {
+        'email': userEmail,
+        'password': password,
+        'username': username,
+        'name': name,
+      };
+      
+      print('📤 Request Body: ${json.encode(requestBody)}');
       
       final response = await http.post(
         Uri.parse('$baseUrl/auth/register'),
         headers: {'Content-Type': 'application/json'},
-        body: json.encode({
-          'email': userEmail,
-          'password': password,
-          'username': username,
-          'name': name,
-        }),
+        body: json.encode(requestBody),
       );
+      
+      print('📥 Response Status: ${response.statusCode}');
+      print('📥 Response Body: ${response.body}');
       
       if (response.statusCode == 201) {
         final data = json.decode(response.body);
@@ -133,13 +204,17 @@ class AuthService {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('access_token', _accessToken!);
         
+        print('🎫 Token received and saved: ${_accessToken?.substring(0, 20)}...');
+        
         if (data['requires_verification'] == true) {
           print('📧 Email verification required for: $userEmail');
           // Return user but mark as unverified
         }
         
         final user = data['user'];
-        return models.User(
+        print('👤 User data received: ${user.toString()}');
+        
+        final userModel = models.User(
           id: user['id'],
           username: user['username'],
           passwordHash: '',
@@ -149,13 +224,19 @@ class AuthService {
           createdAt: DateTime.parse(user['createdAt'] ?? DateTime.now().toIso8601String()),
           lastLoginAt: DateTime.now(),
         );
+        
+        print('✅ REGISTRATION SUCCESS - User: ${userModel.username}');
+        return userModel;
       } else {
         final error = json.decode(response.body);
-        print('Registration error: ${error['message']}');
+        print('❌ REGISTRATION FAILED - Status: ${response.statusCode}');
+        print('❌ Error message: ${error['message']}');
       }
     } catch (e) {
-      print('Registration error: $e');
+      print('💥 REGISTRATION EXCEPTION: $e');
+      print('💥 Exception type: ${e.runtimeType}');
     }
+    print('📝 REGISTRATION ATTEMPT ENDED - FAILED');
     return null;
   }
 

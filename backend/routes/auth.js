@@ -49,8 +49,8 @@ router.post('/register', registerValidation, async (req, res) => {
     if (existingUser) {
       return res.status(400).json({
         error: 'User already exists',
-        message: existingUser.email === email 
-          ? 'Email is already registered' 
+        message: existingUser.email === email
+          ? 'Email is already registered'
           : 'Username is already taken'
       });
     }
@@ -70,7 +70,7 @@ router.post('/register', registerValidation, async (req, res) => {
       // Generate email verification token
       const verificationToken = user.generateEmailVerificationToken();
     }
-    
+
     await user.save();
 
     // Send verification email (optional in development)
@@ -101,7 +101,7 @@ router.post('/register', registerValidation, async (req, res) => {
 
   } catch (error) {
     console.error('Registration error:', error);
-    
+
     if (error.code === 11000) {
       const field = Object.keys(error.keyPattern)[0];
       return res.status(400).json({
@@ -109,7 +109,7 @@ router.post('/register', registerValidation, async (req, res) => {
         message: `${field} is already taken`
       });
     }
-    
+
     res.status(500).json({
       error: 'Registration failed',
       message: 'Internal server error'
@@ -130,10 +130,15 @@ router.post('/login', loginValidation, async (req, res) => {
 
     const { email, password } = req.body;
 
+    console.log('🔐 Login attempt:', { email, password: '***' });
+
     // Find user by email or username
     const user = await User.findByEmailOrUsername(email);
 
+    console.log('👤 User found:', user ? { id: user._id, email: user.email, username: user.username } : 'null');
+
     if (!user) {
+      console.log('❌ User not found for identifier:', email);
       return res.status(401).json({
         error: 'Invalid credentials',
         message: 'Email/username or password is incorrect'
@@ -143,7 +148,10 @@ router.post('/login', loginValidation, async (req, res) => {
     // Check password
     const isPasswordValid = await user.comparePassword(password);
 
+    console.log('🔑 Password validation result:', isPasswordValid);
+
     if (!isPasswordValid) {
+      console.log('❌ Invalid password for user:', user.username);
       return res.status(401).json({
         error: 'Invalid credentials',
         message: 'Email/username or password is incorrect'
@@ -200,7 +208,7 @@ router.get('/verify-email/:token', async (req, res) => {
     user.isEmailVerified = true;
     user.emailVerificationToken = null;
     user.emailVerificationExpires = null;
-    
+
     await user.save();
 
     res.json({
