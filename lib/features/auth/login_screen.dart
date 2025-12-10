@@ -5,7 +5,7 @@ import 'package:calfit/services/auth_service.dart';
 import 'package:calfit/data/models/models.dart';
 import 'package:calfit/widgets/static_background.dart';
 import 'package:calfit/core/app_colors.dart';
-import 'package:calfit/test_backend_connection.dart';
+// import 'package:calfit/test_backend_connection.dart'; // Removed for web build
 import 'package:calfit/features/auth/password_reset_screen.dart';
 import 'package:calfit/services/profile_service.dart';
 // import 'package:google_sign_in/google_sign_in.dart';
@@ -426,31 +426,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                         ),
                       ),
                       
-                      // Backend Connection Test Button
-                      const SizedBox(height: 16),
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => const BackendConnectionTest(),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.wifi_tethering, color: AppColors.accent),
-                        label: Text(
-                          'Test Backend Connection',
-                          style: TextStyle(
-                            color: AppColors.getTextPrimary(context),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: AppColors.accent),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                      ),
+                      // Backend Connection Test Button - Removed for web build
                       
                       // Note: OAuth buttons removed - will be added back when backend supports them
                     ],

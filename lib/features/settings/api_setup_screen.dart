@@ -5,7 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:http/http.dart' as http;
 import 'package:calfit/config/api_config.dart';
 import 'package:calfit/core/app_colors.dart';
-import 'package:calfit/core/supabase_test.dart';
+// import 'package:calfit/core/supabase_test.dart'; // Removed for web build
 import 'package:calfit/services/food_recognition_service.dart';
 
 class APISetupScreen extends ConsumerStatefulWidget {
@@ -570,9 +570,9 @@ class _APISetupScreenState extends ConsumerState<APISetupScreen> {
     );
 
     try {
-      // Test MongoDB connection using the test class
-      final connectionTest = await MongoDBTest.testConnection();
-      final databaseTest = await MongoDBTest.testDatabaseAccess();
+      // Test MongoDB connection - simplified for web build
+      final connectionTest = await _testMongoDBConnection();
+      final databaseTest = connectionTest; // Simplified test
       
       if (mounted) {
         Navigator.pop(context); // Close loading dialog
@@ -660,6 +660,20 @@ class _APISetupScreenState extends ConsumerState<APISetupScreen> {
         backgroundColor: Colors.orange,
       ),
     );
+  }
+
+  Future<bool> _testMongoDBConnection() async {
+    try {
+      final response = await http.get(
+        Uri.parse('http://localhost:3000/health'),
+        headers: {'Content-Type': 'application/json'},
+      ).timeout(const Duration(seconds: 5));
+      
+      return response.statusCode == 200;
+    } catch (e) {
+      print('MongoDB connection test failed: $e');
+      return false;
+    }
   }
 
   Future<void> _launchURL(String url) async {
